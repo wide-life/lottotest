@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>로또 자동추출기</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #ffffff; --text: #1d2333; --muted: #6b7385;
+    --line: #e3e7ef; --accent: #3b5bdb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151c; --card: #1c2030; --text: #e8ebf3; --muted: #9aa3b8; --line: #2c3245; --accent: #748ffc; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
+    font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-size: 15px; margin-bottom: 14px;
+  }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    flex: 1; min-width: 120px; padding: 12px; border: 0; border-radius: 10px; font-size: 16px;
+    font-weight: 700; cursor: pointer; background: var(--accent); color: #fff;
+  }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .error { color: #e03131; font-size: 14px; min-height: 20px; }
+  .game { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .game:last-child { border-bottom: 0; }
+  .tag { width: 22px; font-weight: 700; color: var(--muted); }
+  .balls { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ball {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; color: #fff; font-size: 16px; text-shadow: 0 1px 2px rgba(0,0,0,.35);
+    animation: pop .35s ease-out both;
+  }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+  .y { background: #fbc400; } .b { background: #69c8f2; } .r { background: #ff7272; }
+  .g { background: #aaaaaa; } .gr { background: #b0d840; }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎱 로또 자동추출기</h1>
+  <p class="sub">1~45 중 중복 없이 6개 번호를 무작위로 뽑습니다.</p>
+
+  <div class="card">
+    <label for="count">게임 수</label>
+    <select id="count">
+      <option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option>
+    </select>
+
+    <label for="fixed">고정수 <span class="hint">(반드시 포함, 최대 5개, 쉼표로 구분)</span></label>
+    <input id="fixed" placeholder="예: 7, 14">
+
+    <label for="exclude">제외수 <span class="hint">(절대 포함 안 함, 쉼표로 구분)</span></label>
+    <input id="exclude" placeholder="예: 1, 45">
+
+    <div class="error" id="error"></div>
+    <div class="btns">
+      <button id="draw">번호 뽑기</button>
+      <button class="ghost" id="copy">결과 복사</button>
+    </div>
+  </div>
+
+  <div class="card" id="result"><div class="empty">버튼을 눌러 번호를 뽑아보세요.</div></div>
+</div>
+
+<script>
+  // 암호학적으로 안전한 난수 (0 ~ max-1)
+  function randInt(max) {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / max) * max; // 모듈로 편향 제거
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % max;
+  }
+
+  function parseNums(text) {
+    if (!text.trim()) return [];
+    const parts = text.split(/[,\s]+/).filter(Boolean);
+    const nums = parts.map(Number);
+    if (nums.some(n => !Number.isInteger(n) || n < 1 || n > 45)) {
+      throw new Error("번호는 1~45 사이의 정수만 입력하세요.");
+    }
+    return [...new Set(nums)];
+  }
+
+  function drawOne(fixed, exclude) {
+    const pool = [];
+    for (let n = 1; n <= 45; n++) {
+      if (!fixed.includes(n) && !exclude.includes(n)) pool.push(n);
+    }
+    const picked = [...fixed];
+    while (picked.length < 6) {
+      const i = randInt(pool.length);
+      picked.push(pool.splice(i, 1)[0]);
+    }
+    return picked.sort((a, b) => a - b);
+  }
+
+  function colorClass(n) {
+    if (n <= 10) return "y";
+    if (n <= 20) return "b";
+    if (n <= 30) return "r";
+    if (n <= 40) return "g";
+    return "gr";
+  }
+
+  let lastGames = [];
+  const $ = id => document.getElementById(id);
+
+  $("draw").addEventListener("click", () => {
+    $("error").textContent = "";
+    let fixed, exclude;
+    try {
+      fixed = parseNums($("fixed").value);
+      exclude = parseNums($("exclude").value);
+    } catch (e) { $("error").textContent = e.message; return; }
+
+    if (fixed.length > 5) { $("error").textContent = "고정수는 최대 5개까지 가능합니다."; return; }
+    if (fixed.some(n => exclude.includes(n))) { $("error").textContent = "고정수와 제외수가 겹칩니다."; return; }
+    if (45 - exclude.length < 6) { $("error").textContent = "제외수가 너무 많습니다."; return; }
+
+    const count = Number($("count").value);
+    const labels = "ABCDE";
+    lastGames = Array.from({ length: count }, () => drawOne(fixed, exclude));
+
+    $("result").innerHTML = lastGames.map((g, gi) => `
+      <div class="game">
+        <span class="tag">${labels[gi]}</span>
+        <div class="balls">
+          ${g.map((n, i) => `<div class="ball ${colorClass(n)}" style="animation-delay:${gi * 0.15 + i * 0.07}s">${n}</div>`).join("")}
+        </div>
+      </div>`).join("");
+  });
+
+  $("copy").addEventListener("click", async () => {
+    if (!lastGames.length) { $("error").textContent = "먼저 번호를 뽑아주세요."; return; }
+    const text = lastGames.map((g, i) => `${"ABCDE"[i]}: ${g.join(", ")}`).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      $("error").textContent = "✅ 복사되었습니다.";
+    } catch { $("error").textContent = "복사에 실패했습니다."; }
+  });
+</script>
+</body>
+</html>
