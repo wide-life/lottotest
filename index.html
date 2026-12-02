@@ -12,6 +12,9 @@
   @media (prefers-color-scheme: dark) {
     :root { --bg: #12151c; --card: #1c2030; --text: #e8ebf3; --muted: #9aa3b8; --line: #2c3245; --accent: #748ffc; }
   }
+  /* 사용자가 고른 바탕색 (시스템 다크모드보다 우선) */
+  :root[data-bg="white"] { --bg: #ffffff; --card: #ffffff; --text: #1d2333; --muted: #6b7385; --line: #e3e7ef; --accent: #3b5bdb; }
+  :root[data-bg="gray"]  { --bg: #e9ecef; --card: #f8f9fa; --text: #1d2333; --muted: #5c6475; --line: #d3d8e0; --accent: #3b5bdb; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
@@ -46,12 +49,26 @@
   @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
   .y { background: #fbc400; } .b { background: #69c8f2; } .r { background: #ff7272; }
   .g { background: #aaaaaa; } .gr { background: #b0d840; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .bg-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); flex-shrink: 0; }
+  .bg-toggle button {
+    flex: none; min-width: 0; padding: 6px 12px; font-size: 13px; font-weight: 600; border-radius: 999px;
+    background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px;
+  }
+  .bg-toggle button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #adb5bd; }
   .empty { color: var(--muted); text-align: center; padding: 20px 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🎱 로또 자동추출기</h1>
+  <div class="top">
+    <h1>🎱 로또 자동추출기</h1>
+    <div class="bg-toggle" role="group" aria-label="바탕색 선택">
+      <button type="button" data-bg="white" aria-pressed="false"><span class="swatch" style="background:#fff"></span>화이트</button>
+      <button type="button" data-bg="gray" aria-pressed="false"><span class="swatch" style="background:#e9ecef"></span>그레이</button>
+    </div>
+  </div>
   <p class="sub">1~45 중 중복 없이 6개 번호를 무작위로 뽑습니다.</p>
 
   <div class="card">
@@ -115,6 +132,19 @@
     if (n <= 40) return "g";
     return "gr";
   }
+
+  // 바탕색 선택 (화이트/그레이), 브라우저에 저장
+  function setBg(bg) {
+    document.documentElement.dataset.bg = bg;
+    document.querySelectorAll(".bg-toggle button").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.bg === bg)));
+    try { localStorage.setItem("lotto-bg", bg); } catch {}
+  }
+  document.querySelectorAll(".bg-toggle button").forEach(b =>
+    b.addEventListener("click", () => setBg(b.dataset.bg)));
+  let savedBg = null;
+  try { savedBg = localStorage.getItem("lotto-bg"); } catch {}
+  setBg(savedBg === "gray" ? "gray" : "white");
 
   let lastGames = [];
   const $ = id => document.getElementById(id);
