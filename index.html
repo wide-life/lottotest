@@ -75,6 +75,7 @@
     <label for="count">게임 수</label>
     <select id="count">
       <option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option>
+      <option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
     </select>
 
     <label for="fixed">고정수 <span class="hint">(반드시 포함, 최대 5개, 쉼표로 구분)</span></label>
@@ -147,6 +148,7 @@
   setBg(savedBg === "gray" ? "gray" : "white");
 
   let lastGames = [];
+  const LABELS = "ABCDEFGHIJ"; // 최대 10게임
   const $ = id => document.getElementById(id);
 
   $("draw").addEventListener("click", () => {
@@ -162,12 +164,11 @@
     if (45 - exclude.length < 6) { $("error").textContent = "제외수가 너무 많습니다."; return; }
 
     const count = Number($("count").value);
-    const labels = "ABCDE";
     lastGames = Array.from({ length: count }, () => drawOne(fixed, exclude));
 
     $("result").innerHTML = lastGames.map((g, gi) => `
       <div class="game">
-        <span class="tag">${labels[gi]}</span>
+        <span class="tag">${LABELS[gi]}</span>
         <div class="balls">
           ${g.map((n, i) => `<div class="ball ${colorClass(n)}" style="animation-delay:${gi * 0.15 + i * 0.07}s">${n}</div>`).join("")}
         </div>
@@ -176,7 +177,7 @@
 
   $("copy").addEventListener("click", async () => {
     if (!lastGames.length) { $("error").textContent = "먼저 번호를 뽑아주세요."; return; }
-    const text = lastGames.map((g, i) => `${"ABCDE"[i]}: ${g.join(", ")}`).join("\n");
+    const text = lastGames.map((g, i) => `${LABELS[i]}: ${g.join(", ")}`).join("\n");
     try {
       await navigator.clipboard.writeText(text);
       $("error").textContent = "✅ 복사되었습니다.";
