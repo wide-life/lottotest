@@ -50,13 +50,25 @@
   .y { background: #fbc400; } .b { background: #69c8f2; } .r { background: #ff7272; }
   .g { background: #aaaaaa; } .gr { background: #b0d840; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-  .bg-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); flex-shrink: 0; }
-  .bg-toggle button {
+  .bg-toggle, .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); flex-shrink: 0; }
+  .bg-toggle button, .seg button {
     flex: none; min-width: 0; padding: 6px 12px; font-size: 13px; font-weight: 600; border-radius: 999px;
     background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px;
   }
-  .bg-toggle button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .bg-toggle button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #adb5bd; }
+  h2 { font-size: 18px; margin: 0; }
+  h3 { font-size: 14px; margin: 0; }
+  .stat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .stat-note { color: var(--muted); font-size: 13px; margin: 6px 0 16px; }
+  .rank { display: grid; grid-template-columns: repeat(6, minmax(0, 40px)); gap: 6px; margin: 8px 0 16px; }
+  .rank-item { text-align: center; font-size: 12px; color: var(--muted); }
+  .rank-item .ball { margin: 0 auto 4px; animation: none; }
+  .bars { list-style: none; margin: 10px 0 0; padding: 0; }
+  .bars li { display: grid; grid-template-columns: 24px 1fr 48px; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
+  .bars .num { font-weight: 700; text-align: right; }
+  .bars .cnt { color: var(--muted); text-align: right; }
+  .bar { height: 12px; border-radius: 0 4px 4px 0; }
   .empty { color: var(--muted); text-align: center; padding: 20px 0; }
 </style>
 </head>
@@ -92,8 +104,35 @@
   </div>
 
   <div class="card" id="result"><div class="empty">버튼을 눌러 번호를 뽑아보세요.</div></div>
+
+  <div class="card">
+    <div class="stat-head">
+      <h2>당첨번호 통계</h2>
+      <div class="seg" id="period" role="group" aria-label="집계 기간">
+        <button type="button" data-value="0" aria-pressed="true">전체</button>
+        <button type="button" data-value="100" aria-pressed="false">최근 100회</button>
+        <button type="button" data-value="20" aria-pressed="false">최근 20회</button>
+      </div>
+    </div>
+    <p class="stat-note" id="stat-range"></p>
+    <h3>많이 나온 번호</h3>
+    <div class="rank" id="most"></div>
+    <h3>적게 나온 번호</h3>
+    <div class="rank" id="least"></div>
+    <div class="stat-head">
+      <h3>번호별 횟수</h3>
+      <div class="seg" id="order" role="group" aria-label="정렬 방식">
+        <button type="button" data-value="number" aria-pressed="true">번호순</button>
+        <button type="button" data-value="count" aria-pressed="false">많은 순</button>
+      </div>
+    </div>
+    <ol class="bars" id="bars"></ol>
+    <p class="stat-note" style="margin:14px 0 0">※ 추첨은 매번 독립적이라 과거 통계는 다음 당첨 확률과 관계없습니다.</p>
+  </div>
 </div>
 
+<script src="draws.js"></script>
+<script src="stats.js"></script>
 <script>
   // 암호학적으로 안전한 난수 (0 ~ max-1)
   function randInt(max) {
@@ -183,6 +222,52 @@
       $("error").textContent = "✅ 복사되었습니다.";
     } catch { $("error").textContent = "복사에 실패했습니다."; }
   });
+
+  // ── 당첨번호 통계 ──
+  const DRAWS_URL = "https://smok95.github.io/lotto/results/all.json";
+  let draws = LOTTO_DRAWS;
+  let period = 0;
+  let order = "number";
+
+  function renderStats() {
+    const counts = LottoStats.countNumbers(draws, period);
+    const max = Math.max(...counts.map(c => c.count));
+    const first = period ? Math.max(1, draws.length - period + 1) : 1;
+    $("stat-range").textContent = `${first}회~${draws.length}회 · 보너스 번호 제외`;
+
+    const rankHtml = list => list.map(c =>
+      `<div class="rank-item"><div class="ball ${colorClass(c.n)}">${c.n}</div>${c.count}회</div>`).join("");
+    $("most").innerHTML = rankHtml(LottoStats.mostDrawn(counts, 6));
+    $("least").innerHTML = rankHtml(LottoStats.leastDrawn(counts, 6));
+
+    const rows = order === "count" ? LottoStats.mostDrawn(counts, 45) : counts;
+    $("bars").innerHTML = rows.map(c => `
+      <li><span class="num">${c.n}</span>
+        <span><span class="bar ${colorClass(c.n)}" style="display:block;width:${c.count / max * 100}%"></span></span>
+        <span class="cnt">${c.count}회</span></li>`).join("");
+  }
+
+  function bindSeg(id, onPick) {
+    const buttons = $(id).querySelectorAll("button");
+    buttons.forEach(b => b.addEventListener("click", () => {
+      buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      onPick(b.dataset.value);
+      renderStats();
+    }));
+  }
+  bindSeg("period", v => { period = Number(v); });
+  bindSeg("order", v => { order = v; });
+  renderStats();
+
+  // 새 회차가 있으면 받아오고, 실패하면 저장된 자료를 그대로 사용
+  (async () => {
+    try {
+      const res = await fetch(DRAWS_URL, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) return;
+      const latest = LottoStats.parseDraws(await res.json());
+      if (latest && latest.length > draws.length) { draws = latest; renderStats(); }
+    } catch {}
+  })();
 </script>
 </body>
 </html>
